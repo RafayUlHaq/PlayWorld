@@ -111,6 +111,7 @@ export function initRang(
     consecutiveTrickWinnerId: null,
     consecutiveTrickCount: 0,
     scores: [0, 0],
+    lastRoundWinnerTeam: null,
     round: 1,
     matchWinnerTeam: null,
     lastAction: 'Bidding phase started',
@@ -506,9 +507,11 @@ function finalizeRound(state: RangGameState): RangGameState {
 
   if (bidMet) {
     s.scores[bidTeam] += s.bidAmount;
+    s.lastRoundWinnerTeam = bidTeam;
     s.lastAction = `Bidding team wins round! Collected ${s.teamTricks[bidTeam]}/${s.bidAmount} tricks.`;
   } else {
     s.scores[defTeam] += s.teamTricks[defTeam];
+    s.lastRoundWinnerTeam = defTeam;
     s.lastAction = `Defending team wins round! Bidding team only got ${s.teamTricks[bidTeam]}/${s.bidAmount} tricks.`;
   }
 

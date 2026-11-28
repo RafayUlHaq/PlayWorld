@@ -39,7 +39,7 @@ export default function LobbyScreen() {
       if (updatedMatch) {
         setMatch(updatedMatch);
         if (updatedMatch.status === 'in_progress') {
-          if (gameType === '502') nav.replace('Game502', { matchId });
+          if (gameType === '502') nav.replace('Game502', { matchId, myPlayerId });
           else nav.replace('GameRang', { matchId, myPlayerId });
         }
       }

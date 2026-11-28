@@ -127,6 +127,7 @@ export interface RangGameState {
   consecutiveTrickWinnerId: string | null;
   consecutiveTrickCount: number;
   scores: [number, number];       // cumulative match scores [TeamA, TeamB]
+  lastRoundWinnerTeam: 0 | 1 | null;
   round: number;
   matchWinnerTeam: 0 | 1 | null;
   lastAction: string;
@@ -139,7 +140,8 @@ export type RootStackParamList = {
   Rules502: undefined;
   RulesRang: undefined;
   Lobby: { matchId: string; gameType: GameType; myPlayerId: string };
-  Game502: { matchId: string };
+  Game502: { matchId: string; myPlayerId: string };
   GameRang: { matchId: string; myPlayerId: string };
+  History: undefined;
   WebView: { url: string; title: string };
 };

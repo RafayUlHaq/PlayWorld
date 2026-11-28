@@ -9,6 +9,7 @@ import Game502Screen   from '../screens/Game502Screen';
 import GameRangScreen  from '../screens/GameRangScreen';
 import Rules502Screen  from '../screens/Rules502Screen';
 import RulesRangScreen from '../screens/RulesRangScreen';
+import HistoryScreen   from '../screens/HistoryScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
@@ -25,6 +26,7 @@ export default function AppNavigator() {
         <Stack.Screen name="GameRang"   component={GameRangScreen} />
         <Stack.Screen name="Rules502"   component={Rules502Screen} />
         <Stack.Screen name="RulesRang"  component={RulesRangScreen} />
+        <Stack.Screen name="History"    component={HistoryScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

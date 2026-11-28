@@ -13,6 +13,7 @@ import {
   getLegalMoves, canPlayCard,
 } from '../engines/engine502';
 import { subscribeToMatch, updateGameState, updateMatchStatus } from '../services/matchService';
+import { saveGameHistory } from '../services/historyService';
 import CardView from '../components/cards/CardView';
 import PlayerHand from '../components/cards/PlayerHand';
 import CardPile from '../components/cards/CardPile';
@@ -29,16 +30,16 @@ const { width } = Dimensions.get('window');
 export default function Game502Screen() {
   const nav   = useNavigation<Nav>();
   const route = useRoute<Route>();
-  const { matchId } = route.params;
+  const { matchId, myPlayerId } = route.params;
 
   const [gameState, setGameState]       = useState<Game502State | null>(null);
   const [playerNames, setPlayerNames]   = useState<Record<string, string>>({});
-  const [myPlayerId, setMyPlayerId]     = useState<string>('');
   const [selectedCard, setSelectedCard] = useState<Card | null>(null);
   const [suitModal, setSuitModal]       = useState(false);
   const [pendingJack, setPendingJack]   = useState<Card | null>(null);
   const [showScores, setShowScores]     = useState(false);
   const [loading, setLoading]           = useState(true);
+  const savedHistoryMatch = useRef<string | null>(null);
 
   // Bootstrap: on mount, fetch match and initialize/restore game state
   useEffect(() => {
@@ -54,7 +55,7 @@ export default function Game502Screen() {
         setLoading(false);
       } else if (match.status === 'in_progress' && match.players.length >= 2) {
         // Host initializes game state
-        const isHost = match.players[0]?.id === myPlayerId || !myPlayerId;
+        const isHost = match.players[0]?.id === myPlayerId;
         if (isHost) {
           const initialState = initGame502(
             match.players.map(p => p.id),
@@ -66,14 +67,36 @@ export default function Game502Screen() {
         }
         setLoading(false);
       }
-
-      if (!myPlayerId && match.players.length > 0) {
-        // Heuristic: last joined = "me" (in real app store in AsyncStorage)
-        setMyPlayerId(match.players[match.players.length - 1].id);
-      }
     });
     return unsub;
   }, [matchId, myPlayerId]);
+
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'match_over' || savedHistoryMatch.current === matchId) return;
+
+    const ownPlayer = gameState.players.find(player => player.playerId === myPlayerId);
+    if (!ownPlayer) return;
+
+    savedHistoryMatch.current = matchId;
+    saveGameHistory({
+      id: matchId,
+      matchId,
+      gameType: '502',
+      ownPlayerId: myPlayerId,
+      ownPlayerName: playerNames[myPlayerId] ?? myPlayerId,
+      ownScore: ownPlayer.score,
+      didWin: gameState.matchWinnerId === myPlayerId,
+      players: gameState.players.map(player => ({
+        playerId: player.playerId,
+        name: playerNames[player.playerId] ?? player.playerId,
+        score: player.score,
+        isWinner: gameState.matchWinnerId === player.playerId,
+      })),
+    }).catch(error => {
+      console.error('Could not save 502 game history:', error);
+      Alert.alert('History not saved', 'Could not save this game to your history. Check your connection and try again later.');
+    });
+  }, [gameState, matchId, myPlayerId, playerNames]);
 
   useFocusEffect(
     useCallback(() => {

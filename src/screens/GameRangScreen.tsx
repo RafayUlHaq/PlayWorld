@@ -13,6 +13,7 @@ import {
   playRangBotTurn,
 } from '../engines/engineRang';
 import { subscribeToMatch, updateGameState } from '../services/matchService';
+import { saveGameHistory } from '../services/historyService';
 import CardView from '../components/cards/CardView';
 import PlayerHand from '../components/cards/PlayerHand';
 import PlayerBadge from '../components/game/PlayerBadge';
@@ -39,6 +40,7 @@ export default function GameRangScreen() {
   const [suitModal, setSuitModal]       = useState(false);
   const [pendingRangCard, setPendingRangCard] = useState<Card | null>(null);
   const [loading, setLoading]           = useState(true);
+  const savedHistoryRound = useRef<string | null>(null);
   const pendingBotTurn = useRef<string | null>(null);
   const handledBotTurn = useRef<string | null>(null);
 
@@ -65,6 +67,37 @@ export default function GameRangScreen() {
     });
     return unsub;
   }, [matchId, myPlayerId]);
+
+  useEffect(() => {
+    if (!gameState || gameState.phase !== 'round_over') return;
+    const historyId = `${matchId}_round_${gameState.round}`;
+    if (savedHistoryRound.current === historyId) return;
+
+    const ownPlayer = gameState.players.find(player => player.playerId === myPlayerId);
+    if (!ownPlayer || gameState.lastRoundWinnerTeam === null) return;
+
+    savedHistoryRound.current = historyId;
+    saveGameHistory({
+      id: historyId,
+      matchId,
+      gameType: 'rang',
+      round: gameState.round,
+      ownPlayerId: myPlayerId,
+      ownPlayerName: playerNames[myPlayerId] ?? myPlayerId,
+      ownScore: gameState.scores[ownPlayer.teamIndex],
+      didWin: ownPlayer.teamIndex === gameState.lastRoundWinnerTeam,
+      players: gameState.players.map(player => ({
+        playerId: player.playerId,
+        name: playerNames[player.playerId] ?? player.playerId,
+        score: gameState.scores[player.teamIndex],
+        team: player.teamIndex,
+        isWinner: player.teamIndex === gameState.lastRoundWinnerTeam,
+      })),
+    }).catch(error => {
+      console.error('Could not save Rang round history:', error);
+      Alert.alert('History not saved', 'Could not save this Rang round to your history. Check your connection and try again later.');
+    });
+  }, [gameState, matchId, myPlayerId, playerNames]);
 
   useEffect(() => {
     if (!gameState) return;

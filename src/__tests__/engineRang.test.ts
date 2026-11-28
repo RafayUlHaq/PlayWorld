@@ -354,6 +354,35 @@ test('next round preserves scores', () => {
   state.round = 1;
   const next = startNextRoundRang(state, 1);
   expect(next.scores).toEqual([5, 3]);
+  expect(next.lastRoundWinnerTeam).toBeNull();
   expect(next.round).toBe(2);
   expect(next.phase).toBe('bidding');
+});
+
+test('completed Rang round records its winning team', () => {
+  const state = freshGame();
+  const finalCard = makeCard('4', 'hearts');
+  state.phase = 'playing';
+  state.bidderId = P[0];
+  state.bidAmount = 8;
+  state.teamTricks = [12, 0];
+  state.currentPlayerIndex = 3;
+  state.currentTrick = {
+    cards: [
+      { playerId: P[0], card: makeCard('A', 'hearts') },
+      { playerId: P[1], card: makeCard('2', 'hearts') },
+      { playerId: P[2], card: makeCard('3', 'hearts') },
+    ],
+    ledSuit: 'hearts',
+    winnerId: null,
+    collected: false,
+  };
+  state.players.forEach(player => { player.hand = []; });
+  state.players[3].hand = [finalCard];
+
+  const result = playCardRang(state, P[3], finalCard);
+  expect(result.valid).toBe(true);
+  if (!result.valid) return;
+  expect(result.state.phase).toBe('round_over');
+  expect(result.state.lastRoundWinnerTeam).toBe(0);
 });

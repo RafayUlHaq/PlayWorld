@@ -83,6 +83,14 @@ export default function MainMenuScreen() {
             <Text style={styles.ctaBtnTitle}>PLAY RANG</Text>
             <Text style={styles.ctaBtnSub}>4 Players • 2 Teams</Text>
           </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.historyBtn}
+            onPress={() => nav.navigate('History')}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.historyBtnText}>🏆 GAME HISTORY</Text>
+          </TouchableOpacity>
         </View>
 
         <Text style={styles.version}>v1.0.0</Text>
@@ -200,6 +208,15 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: COLORS.red,
   },
+  historyBtn: {
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    padding: 14,
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,215,0,0.08)',
+  },
+  historyBtnText: { color: COLORS.gold, fontSize: 13, fontWeight: '800', letterSpacing: 1.5 },
   ctaBtnSuits: {
     fontSize: 20,
     color: COLORS.white,
