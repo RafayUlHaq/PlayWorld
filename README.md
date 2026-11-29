@@ -2,11 +2,9 @@
 
 # ♠ PlayWorld ♥
 
-### A better seat at the card table.
+### A better seat at the Rang table
 
-Two classic card games. One shared table. Play with friends, or take on the bots.
-
-<br />
+A cross-platform Rang card game. Play with friends or face three bots.
 
 ![Expo](https://img.shields.io/badge/Expo-SDK%2058-000020?logo=expo&logoColor=white)
 ![React Native](https://img.shields.io/badge/React%20Native-0.88-61DAFB?logo=react&logoColor=black)
@@ -16,22 +14,105 @@ Two classic card games. One shared table. Play with friends, or take on the bots
 
 ---
 
-PlayWorld is a cross-platform card game app built with Expo, React Native, and TypeScript. Create a match, invite players with a room code, and settle in for a round of **502** or **Rang**.
+PlayWorld is a React Native and Expo app for Rang. Create a match, share a room code, and play as a team or start a solo match against bots.
 
-## At the table
+## Rang Rules
 
-| Game | Seats | What to expect |
-| --- | :---: | --- |
-| **502** | 2–6 | Fast turns, special cards, and a race to the target score. |
-| **Rang** | 4 | Team bidding, a hidden trump suit, and 13-trick rounds. |
+Rang is a four-player, two-team trick-taking card game. Partners sit opposite each other:
 
-### Made for game night
+- Team A: seats 0 and 2
+- Team B: seats 1 and 3
+- Partners may not discuss or signal their cards
 
-- **Create or join a match** with a short, shareable room code.
-- **Play Rang solo** against three bots.
-- **Follow the action** with turn indicators, scoreboards, and in-game reactions.
-- **Review past games** in your personal match history.
-- **Play on mobile or web** from the same codebase.
+### Players and cards
+
+- Exactly 4 players
+- Standard 52-card deck with no jokers
+- Card rank: Ace high, then King, Queen, Jack, 10 through 2 low
+- Each round contains 13 tricks
+- Each player starts bidding with 5 cards
+
+### Dealing and bidding
+
+1. Bidding starts with player 0 and proceeds clockwise.
+2. Each player receives 5 cards before bidding.
+3. Bids range from **8 to 13**, representing the tricks the bidding team expects to win.
+4. Every bid must be strictly higher than the current high bid.
+5. A player may pass.
+6. The highest bidder becomes the bidder and their team becomes the bidding team.
+7. If all four players pass, the first player becomes bidder with a bid of 8.
+
+### Selecting Rang
+
+- The highest bidder chooses the trump suit, called **Rang**.
+- The bidder places one card of the selected suit face-down.
+- Other players do not know the hidden Rang card or trump suit.
+- The Rang suit cannot be changed after selection.
+- The remaining cards are dealt so every player has 13 cards.
+- The bidder leads the first trick.
+
+### Playing tricks
+
+- Play proceeds clockwise.
+- The first card in a trick establishes the led suit.
+- A player must follow the led suit if possible.
+- The winner of each trick leads the next trick.
+
+Before Rang is revealed:
+
+- The highest card of the led suit wins.
+- Off-suit cards cannot win the trick.
+
+### Revealing Rang
+
+Rang can be revealed in two ways:
+
+1. The bidder reveals it at any time.
+2. A player who cannot follow the led suit plays a Rang card, which reveals it automatically.
+
+After Rang is revealed:
+
+- Every Rang card beats every card of another suit.
+- Even the 2 of Rang beats the Ace of another suit.
+- The highest Rang card wins if multiple trump cards are played in one trick.
+
+### Trick collection after reveal
+
+This is a central Rang rule:
+
+- Before reveal, tricks go directly to the team that wins them.
+- After reveal, tricks accumulate in a central pile.
+- The **same player** must win **two consecutive tricks** for their team to collect the pile.
+- A new player winning a trick starts a new consecutive-win sequence, even if they belong to the same team.
+- Any tricks remaining in the central pile at round end go to the team that won the final trick.
+
+### Scoring and winning
+
+- The bidding team wins the round if it takes at least its bid amount.
+- A successful bidding team adds its **bid amount** to the team score.
+- If the bidding team fails, the defending team adds the number of tricks it collected to its score.
+- The first team to reach **30 points** wins the match.
+
+In a 13-trick round, both the bidding target and all tricks collected in the central pile determine the outcome.
+
+## Match lobby
+
+- Create or join a match with a shareable room code.
+- The lobby shows connected players and empty seats.
+- Only the host can start the match.
+- Rang supports exactly 4 human players.
+- Starting a solo Rang lobby automatically fills the other three seats with bots.
+- The lobby provides copy and share controls for the match code.
+
+## Features
+
+- Real-time multiplayer when Firebase is configured
+- Solo Rang mode against three bots
+- Hidden Rang suit selection
+- Turn indicators and Rang scoreboards
+- In-game reactions
+- Personal match history
+- Mobile and web support from one codebase
 
 ## Get started
 
@@ -39,7 +120,7 @@ PlayWorld is a cross-platform card game app built with Expo, React Native, and T
 
 - Node.js LTS
 - npm
-- For device builds: Android Studio or Xcode, as appropriate
+- Android Studio or Xcode for native device and emulator builds
 
 ### Install and launch
 
@@ -48,7 +129,7 @@ npm install
 npm start
 ```
 
-From the Expo terminal, open the app on a device or emulator. You can also launch a platform directly:
+Open the app from the Expo terminal on a device or emulator, or launch it directly:
 
 ```bash
 npm run android
@@ -58,12 +139,14 @@ npm run web
 
 ## Firebase setup
 
-PlayWorld uses Firebase Authentication and Firestore for online matches and game history. To enable those features:
+PlayWorld uses Firebase Authentication and Firestore for online lobbies and match history.
 
 1. Create a Firebase project.
-2. Enable **Anonymous** sign-in and create a **Cloud Firestore** database.
-3. Copy `.env.example` to `.env` and add your Firebase web app configuration.
-4. Deploy the rules in `firestore.rules` to your Firestore database.
+2. Enable **Anonymous** authentication.
+3. Create a Cloud Firestore database.
+4. Copy `.env.example` to `.env`.
+5. Add the Firebase web app configuration values.
+6. Deploy `firestore.rules` to your Firebase project.
 
 PowerShell:
 
@@ -77,7 +160,9 @@ macOS / Linux:
 cp .env.example .env
 ```
 
-Expo reads the `EXPO_PUBLIC_FIREBASE_*` variables when the app starts. The `.env` file is ignored by Git; keep it that way. Without Firebase configuration, the match service falls back to local in-memory matches, which do not persist after the app reloads.
+Expo reads variables prefixed with `EXPO_PUBLIC_FIREBASE_*` at startup. Keep `.env` private and out of Git.
+
+If Firebase is not configured, the app falls back to local in-memory matches. Local matches persist only while the app remains loaded and do not synchronize across real devices.
 
 ## Useful commands
 
@@ -87,23 +172,25 @@ Expo reads the `EXPO_PUBLIC_FIREBASE_*` variables when the app starts. The `.env
 | `npm run android` | Start the Android app |
 | `npm run ios` | Start the iOS app |
 | `npm run web` | Start the web app |
-| `npm test` | Run the Jest test suite |
+| `npm test` | Run the Jest engine test suite |
 
-## Project map
+## Project structure
 
 ```text
 .
 ├── assets/                 App icons and splash screen
 ├── src/
-│   ├── components/         Cards, player badges, and shared UI
-│   ├── constants/          Game rules and visual tokens
-│   ├── engines/            502 and Rang game logic
-│   ├── navigation/         App navigation
-│   ├── screens/            Menus, lobbies, rules, and game tables
-│   ├── services/           Match sync, Firebase, and game history
-│   └── __tests__/          Engine tests
-├── .env.example            Firebase configuration template
-└── App.tsx                 App entry point
+│   ├── components/         Cards, badges, modals, and shared UI
+│   ├── constants/          Rang constants and visual tokens
+│   ├── engines/            Rang game logic
+│   ├── navigation/         React Navigation setup
+│   ├── screens/            Menus, lobby, rules, history, and table
+│   ├── services/           Firebase, match sync, and history
+│   └── __tests__/          Rang engine tests
+├── .env.example            Firebase environment template
+├── firestore.rules         Firestore security rules
+├── App.tsx                 App entry point
+└── Demo.mp4                Project demonstration video
 ```
 
 ## Built with
