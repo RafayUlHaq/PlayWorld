@@ -7,7 +7,7 @@ import {
   playRangBotTurn,
 } from '../engines/engineRang';
 import { RangGameState, Card, Suit } from '../types';
-import { RANG_MIN_BID, RANG_MAX_BID } from '../constants';
+import { RANG_MIN_BID, RANG_MAX_BID, RANG_TARGET_SCORE } from '../constants';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -25,6 +25,46 @@ function injectHand(state: RangGameState, playerId: string, cards: Card[]): Rang
   const s: RangGameState = JSON.parse(JSON.stringify(state));
   s.players.find(p => p.playerId === playerId)!.hand = cards;
   return s;
+}
+
+function completeFinalTrick(options: {
+  bidAmount?: number;
+  teamTricks?: [number, number];
+  scores?: [number, number];
+  winnerTeam?: 0 | 1;
+  rangRevealed?: boolean;
+  centralPile?: RangGameState['centralPile'];
+} = {}): RangGameState {
+  const state = freshGame();
+  const winnerTeam = options.winnerTeam ?? 0;
+  const teamTricks = options.teamTricks ?? [12, 0];
+  const finalCard = makeCard('4', 'hearts');
+
+  state.phase = 'playing';
+  state.bidderId = P[0];
+  state.bidAmount = options.bidAmount ?? 8;
+  state.teamTricks = [...teamTricks];
+  state.scores = options.scores ?? [0, 0];
+  state.rangRevealed = options.rangRevealed ?? false;
+  state.rangSuit = state.rangRevealed ? 'spades' : null;
+  state.centralPile = options.centralPile ?? [];
+  state.currentPlayerIndex = 3;
+  state.currentTrick = {
+    cards: [
+      { playerId: P[0], card: makeCard(winnerTeam === 0 ? 'A' : '2', 'hearts') },
+      { playerId: P[1], card: makeCard(winnerTeam === 1 ? 'A' : '2', 'hearts') },
+      { playerId: P[2], card: makeCard('3', 'hearts') },
+    ],
+    ledSuit: 'hearts',
+    winnerId: null,
+    collected: false,
+  };
+  state.players.forEach(player => { player.hand = []; });
+  state.players[3].hand = [finalCard];
+
+  const result = playCardRang(state, P[3], finalCard);
+  if (!result.valid) throw new Error(result.reason);
+  return result.state;
 }
 
 // ─── Dealing ─────────────────────────────────────────────────────────────────
@@ -125,6 +165,24 @@ test('bot passes during bidding and follows suit when possible', () => {
   const botCard = botMove.state.currentTrick?.cards[1].card;
   expect(botCard).toBeDefined();
   if (canFollow) expect(botCard?.suit).toBe(leadCard.suit);
+});
+
+test('bot reveals the hidden Rang card when it runs out of cards', () => {
+  const state = freshGame();
+  const hiddenCard = makeCard('2', 'hearts');
+  state.phase = 'playing';
+  state.bidderId = P[0];
+  state.rangSuit = 'hearts';
+  state.hiddenRangCard = hiddenCard;
+  state.players[0].hand = [];
+  state.currentPlayerIndex = 0;
+
+  const result = playRangBotTurn(state, P[0]);
+  expect(result?.valid).toBe(true);
+  if (!result?.valid) return;
+  expect(result.state.rangRevealed).toBe(true);
+  expect(result.state.hiddenRangCard).toBeNull();
+  expect(result.state.players[0].hand).toContainEqual(hiddenCard);
 });
 
 test('all-pass gives first player bid of 8', () => {
@@ -359,30 +417,64 @@ test('next round preserves scores', () => {
   expect(next.phase).toBe('bidding');
 });
 
-test('completed Rang round records its winning team', () => {
-  const state = freshGame();
-  const finalCard = makeCard('4', 'hearts');
-  state.phase = 'playing';
-  state.bidderId = P[0];
-  state.bidAmount = 8;
-  state.teamTricks = [12, 0];
-  state.currentPlayerIndex = 3;
-  state.currentTrick = {
-    cards: [
-      { playerId: P[0], card: makeCard('A', 'hearts') },
-      { playerId: P[1], card: makeCard('2', 'hearts') },
-      { playerId: P[2], card: makeCard('3', 'hearts') },
-    ],
-    ledSuit: 'hearts',
+test('bidding team wins when it takes at least its bid tricks', () => {
+  const state = completeFinalTrick({ teamTricks: [7, 5], winnerTeam: 0 });
+  expect(state.phase).toBe('round_over');
+  expect(state.teamTricks).toEqual([8, 5]);
+  expect(state.teamTricks[0] + state.teamTricks[1]).toBe(13);
+  expect(state.scores).toEqual([8, 0]);
+  expect(state.lastRoundWinnerTeam).toBe(0);
+});
+
+test('defending team wins when the bidding team falls short', () => {
+  const state = completeFinalTrick({ teamTricks: [2, 10], winnerTeam: 1 });
+  expect(state.phase).toBe('round_over');
+  expect(state.teamTricks).toEqual([2, 11]);
+  expect(state.teamTricks[0] + state.teamTricks[1]).toBe(13);
+  expect(state.scores).toEqual([0, 11]);
+  expect(state.lastRoundWinnerTeam).toBe(1);
+});
+
+test('leftover central pile is awarded to the 13th-trick winner after Rang is revealed', () => {
+  const centralPile: RangGameState['centralPile'] = Array.from({ length: 2 }, () => ({
+    cards: [],
+    ledSuit: 'hearts' as Suit,
     winnerId: null,
     collected: false,
-  };
-  state.players.forEach(player => { player.hand = []; });
-  state.players[3].hand = [finalCard];
+  }));
+  const state = completeFinalTrick({
+    teamTricks: [10, 0],
+    winnerTeam: 1,
+    rangRevealed: true,
+    centralPile,
+  });
 
-  const result = playCardRang(state, P[3], finalCard);
-  expect(result.valid).toBe(true);
-  if (!result.valid) return;
-  expect(result.state.phase).toBe('round_over');
-  expect(result.state.lastRoundWinnerTeam).toBe(0);
+  expect(state.lastTrickWinnerId).toBe(P[1]);
+  expect(state.centralPile).toHaveLength(0);
+  expect(state.teamTricks).toEqual([10, 3]);
+  expect(state.teamTricks[0] + state.teamTricks[1]).toBe(13);
+});
+
+test('match ends when a team reaches the target score', () => {
+  const state = completeFinalTrick({
+    teamTricks: [12, 0],
+    scores: [RANG_TARGET_SCORE - 8, 0],
+    winnerTeam: 0,
+  });
+
+  expect(state.phase).toBe('match_over');
+  expect(state.matchWinnerTeam).toBe(0);
+  expect(state.scores[0]).toBe(RANG_TARGET_SCORE);
+});
+
+test('defending team also wins the match when it reaches the target score', () => {
+  const state = completeFinalTrick({
+    teamTricks: [2, 10],
+    scores: [0, RANG_TARGET_SCORE - 11],
+    winnerTeam: 1,
+  });
+
+  expect(state.phase).toBe('match_over');
+  expect(state.matchWinnerTeam).toBe(1);
+  expect(state.scores[1]).toBe(RANG_TARGET_SCORE);
 });
