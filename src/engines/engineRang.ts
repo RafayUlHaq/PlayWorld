@@ -14,6 +14,10 @@ import {
   RANG_TARGET_SCORE,
 } from '../constants';
 
+function createMatchRunId(): string {
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+}
+
 // ─── State clone (preserves _remainingDeck) ──────────────────────────────────
 
 function cloneState(state: RangGameState): RangGameState {
@@ -117,6 +121,7 @@ export function initRang(
     lastRoundWinnerTeam: null,
     round: 1,
     matchWinnerTeam: null,
+    matchRunId: createMatchRunId(),
     lastAction: 'Bidding phase started',
   };
 
@@ -556,6 +561,7 @@ export function startNextRoundRang(
 
   newState.scores = prevScores;
   newState.round = state.round + 1;
+  newState.matchRunId = state.matchRunId ?? newState.matchRunId;
   newState.lastAction = `Round ${state.round + 1} started`;
   return newState as RangGameState;
 }

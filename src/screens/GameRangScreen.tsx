@@ -71,7 +71,7 @@ export default function GameRangScreen() {
     if (!gameState || !['round_over', 'match_over'].includes(gameState.phase)) return;
     const isMatchOver = gameState.phase === 'match_over';
     const historyId = isMatchOver
-      ? `${matchId}_match`
+      ? `${matchId}_match_${gameState.matchRunId ?? 'legacy'}`
       : `${matchId}_round_${gameState.round}`;
     if (savedHistoryRound.current === historyId) return;
 
@@ -470,20 +470,30 @@ export default function GameRangScreen() {
                 <TeamScoreBox team={0} score={gameState.scores[0]} tricks={gameState.teamTricks[0]} color={TEAM_COLORS[0]} />
                 <TeamScoreBox team={1} score={gameState.scores[1]} tricks={gameState.teamTricks[1]} color={TEAM_COLORS[1]} />
               </View>
-              <Button
-                label={isMatchOver ? 'Back to Menu' : 'Next Round'}
-                variant="gold"
-                onPress={() => {
-                  if (isMatchOver) {
-                    nav.navigate('MainMenu');
-                  } else {
-                    const newState = startNextRoundRang(gameState, 0);
-                    push(newState);
-                  }
-                }}
-                fullWidth
-                style={{ marginTop: 12 }}
-              />
+              {isMatchOver ? (
+                <View style={{ gap: 8, marginTop: 12 }}>
+                  <Button
+                    label="Restart Match"
+                    variant="gold"
+                    onPress={() => push(initRang(gameState.turnOrder, 0))}
+                    fullWidth
+                  />
+                  <Button
+                    label="Back to Menu"
+                    variant="secondary"
+                    onPress={() => nav.navigate('MainMenu')}
+                    fullWidth
+                  />
+                </View>
+              ) : (
+                <Button
+                  label="Next Round"
+                  variant="gold"
+                  onPress={() => push(startNextRoundRang(gameState, 0))}
+                  fullWidth
+                  style={{ marginTop: 12 }}
+                />
+              )}
             </View>
           </View>
         </Modal>

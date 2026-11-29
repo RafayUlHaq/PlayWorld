@@ -130,6 +130,7 @@ export interface RangGameState {
   lastRoundWinnerTeam: 0 | 1 | null;
   round: number;
   matchWinnerTeam: 0 | 1 | null;
+  matchRunId?: string;
   lastAction: string;
 }
 

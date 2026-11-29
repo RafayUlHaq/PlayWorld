@@ -412,6 +412,7 @@ test('next round preserves scores', () => {
   state.round = 1;
   const next = startNextRoundRang(state, 1);
   expect(next.scores).toEqual([5, 3]);
+  expect(next.matchRunId).toBe(state.matchRunId);
   expect(next.lastRoundWinnerTeam).toBeNull();
   expect(next.round).toBe(2);
   expect(next.phase).toBe('bidding');

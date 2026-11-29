@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
   score: {
-    color: COLORS.orange,
+    color: COLORS.white,
     fontSize: 11,
     fontWeight: '700',
     flexShrink: 0,
