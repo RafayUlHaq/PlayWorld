@@ -1,12 +1,12 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, StyleSheet, SafeAreaView, TouchableOpacity,
-  Alert, BackHandler, Modal, ScrollView, ActivityIndicator,
+  Alert, BackHandler, Modal, ActivityIndicator,
   Dimensions,
 } from 'react-native';
 import { useNavigation, useRoute, RouteProp, useFocusEffect } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { COLORS, SUIT_SYMBOLS, RANG_MIN_BID, RANG_MAX_BID } from '../constants';
+import { COLORS, SUIT_SYMBOLS, RANG_TARGET_SCORE, RANG_TRICKS_PER_HAND } from '../constants';
 import { RootStackParamList, RangGameState, Card, Suit } from '../types';
 import {
   initRang, placeBid, selectRang, playCardRang, revealRang, startNextRoundRang,
@@ -18,14 +18,13 @@ import CardView from '../components/cards/CardView';
 import PlayerHand from '../components/cards/PlayerHand';
 import PlayerBadge from '../components/game/PlayerBadge';
 import EmojiPanel from '../components/game/EmojiPanel';
-import StatusBarRang from '../components/ui/StatusBarRang';
 import Button from '../components/ui/Button';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList>;
 type Route = RouteProp<RootStackParamList, 'GameRang'>;
 const { width } = Dimensions.get('window');
 
-const TEAM_COLORS: ['#00bcd4', '#ff6b35'] = [COLORS.teal as any, COLORS.orange as any];
+const TEAM_COLORS: [string, string] = [COLORS.teal, COLORS.orange];
 
 export default function GameRangScreen() {
   const nav   = useNavigation<Nav>();
@@ -69,12 +68,16 @@ export default function GameRangScreen() {
   }, [matchId, myPlayerId]);
 
   useEffect(() => {
-    if (!gameState || gameState.phase !== 'round_over') return;
-    const historyId = `${matchId}_round_${gameState.round}`;
+    if (!gameState || !['round_over', 'match_over'].includes(gameState.phase)) return;
+    const isMatchOver = gameState.phase === 'match_over';
+    const historyId = isMatchOver
+      ? `${matchId}_match`
+      : `${matchId}_round_${gameState.round}`;
     if (savedHistoryRound.current === historyId) return;
 
     const ownPlayer = gameState.players.find(player => player.playerId === myPlayerId);
-    if (!ownPlayer || gameState.lastRoundWinnerTeam === null) return;
+    const winningTeam = isMatchOver ? gameState.matchWinnerTeam : gameState.lastRoundWinnerTeam;
+    if (!ownPlayer || winningTeam === null) return;
 
     savedHistoryRound.current = historyId;
     saveGameHistory({
@@ -85,17 +88,17 @@ export default function GameRangScreen() {
       ownPlayerId: myPlayerId,
       ownPlayerName: playerNames[myPlayerId] ?? myPlayerId,
       ownScore: gameState.scores[ownPlayer.teamIndex],
-      didWin: ownPlayer.teamIndex === gameState.lastRoundWinnerTeam,
+      didWin: ownPlayer.teamIndex === winningTeam,
       players: gameState.players.map(player => ({
         playerId: player.playerId,
         name: playerNames[player.playerId] ?? player.playerId,
         score: gameState.scores[player.teamIndex],
         team: player.teamIndex,
-        isWinner: player.teamIndex === gameState.lastRoundWinnerTeam,
+        isWinner: player.teamIndex === winningTeam,
       })),
     }).catch(error => {
-      console.error('Could not save Rang round history:', error);
-      Alert.alert('History not saved', 'Could not save this Rang round to your history. Check your connection and try again later.');
+      console.error('Could not save Rang history:', error);
+      Alert.alert('History not saved', 'Could not save this Rang result to your history. Check your connection and try again later.');
     });
   }, [gameState, matchId, myPlayerId, playerNames]);
 
@@ -225,11 +228,7 @@ export default function GameRangScreen() {
     );
   }
 
-  const opponents  = gameState.players.filter(p => p.playerId !== myPlayerId);
   const currentTurnId = gameState.turnOrder[gameState.currentPlayerIndex];
-  const myTeam     = myPlayer?.teamIndex ?? 0;
-
-  // Position opponents: top (across), right, left based on seat
   const mySeat    = myPlayer?.seatIndex ?? 0;
   const topSeat   = (mySeat + 2) % 4;
   const rightSeat = (mySeat + 1) % 4;
@@ -237,91 +236,89 @@ export default function GameRangScreen() {
   const topOpp    = gameState.players.find(p => p.seatIndex === topSeat);
   const rightOpp  = gameState.players.find(p => p.seatIndex === rightSeat);
   const leftOpp   = gameState.players.find(p => p.seatIndex === leftSeat);
+  const bidder = gameState.players.find(player => player.playerId === gameState.bidderId);
+  const bidTeam = bidder?.teamIndex ?? null;
+  const defTeam = bidTeam === null ? null : bidTeam === 0 ? 1 : 0;
+  const progressVersusDefenders = bidTeam === null || defTeam === null
+    ? '—'
+    : `${gameState.teamTricks[bidTeam]} / ${gameState.teamTricks[defTeam]}`;
+  const tricksLeft = RANG_TRICKS_PER_HAND
+    - gameState.teamTricks[0]
+    - gameState.teamTricks[1]
+    - gameState.centralPile.length;
+  const phaseLabel = gameState.phase.replace(/_/g, ' ').toUpperCase();
+  const rangLabel = gameState.rangRevealed && gameState.rangSuit
+    ? `${SUIT_SYMBOLS[gameState.rangSuit]} ${gameState.rangSuit} (revealed)`
+    : gameState.rangSuit ? 'Hidden' : 'Not selected';
+  const sideSeatWidth = Math.min(92, Math.max(68, width * 0.23));
 
   const isBiddingPhase = gameState.phase === 'bidding';
   const isRangSelectPhase = gameState.phase === 'rang_selection';
+  const isRoundOver = gameState.phase === 'round_over';
+  const isMatchOver = gameState.phase === 'match_over';
+  const winnerTeam = isMatchOver ? gameState.matchWinnerTeam : gameState.lastRoundWinnerTeam;
+  const bidMet = bidTeam !== null && gameState.teamTricks[bidTeam] >= gameState.bidAmount;
 
   return (
     <SafeAreaView style={styles.safe}>
       <View style={styles.root}>
-        {/* Left sidebar */}
-        <View style={styles.sidebar}>
-          <View style={styles.teamBox}>
-            <View style={[styles.teamBadge, { backgroundColor: TEAM_COLORS[0] + '33' }]}>
-              <Text style={[styles.teamLabel, { color: TEAM_COLORS[0] }]}>TEAM A</Text>
-              <Text style={styles.teamMembers}>
-                {gameState.players.filter(p => p.teamIndex === 0)
-                  .map(p => playerNames[p.playerId] ?? p.playerId).join(', ')}
-              </Text>
-            </View>
-            <View style={[styles.teamBadge, { backgroundColor: TEAM_COLORS[1] + '33' }]}>
-              <Text style={[styles.teamLabel, { color: TEAM_COLORS[1] }]}>TEAM B</Text>
-              <Text style={styles.teamMembers}>
-                {gameState.players.filter(p => p.teamIndex === 1)
-                  .map(p => playerNames[p.playerId] ?? p.playerId).join(', ')}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.infoGrid}>
-            <InfoRow label="Bid Team"  value={gameState.bidderId ? (gameState.players.find(p=>p.playerId===gameState.bidderId)?.teamIndex === 0 ? 'Team A' : 'Team B') : 'Not set'} />
-            <InfoRow label="Target"    value={gameState.bidAmount ? String(gameState.bidAmount) : '—'} />
-            <InfoRow label="Progress"  value={gameState.bidderId ? String(gameState.teamTricks[gameState.players.find(p=>p.playerId===gameState.bidderId)?.teamIndex ?? 0]) : '—'} />
-            <InfoRow label="Defenders" value={gameState.bidderId ? String(gameState.teamTricks[gameState.players.find(p=>p.playerId===gameState.bidderId)?.teamIndex === 0 ? 1 : 0]) : '—'} />
-            <InfoRow label="Tricks Left" value={String(13 - gameState.teamTricks[0] - gameState.teamTricks[1] - gameState.centralPile.length)} />
-          </View>
-
-          {/* Player scores */}
-          {gameState.players.map(p => (
-            <View key={p.playerId} style={[
-              styles.playerScoreRow,
-              p.playerId === myPlayerId && styles.meHighlight,
-              p.playerId === currentTurnId && styles.currentTurnHighlight,
-            ]}>
-              <View>
-                <Text style={styles.pName} numberOfLines={1}>
-                  {p.playerId === currentTurnId && '♦ '}
-                  {playerNames[p.playerId] ?? p.playerId}
-                </Text>
-                <Text style={styles.pCards}>{p.hand.length} cards</Text>
-              </View>
-              <Text style={styles.pScore}>{gameState.scores[p.teamIndex]} pts</Text>
-            </View>
-          ))}
+        <View style={styles.topSeat}>
+          {topOpp && (
+            <PlayerBadge
+              name={playerNames[topOpp.playerId] ?? topOpp.playerId}
+              cardCount={topOpp.hand.length}
+              isCurrentTurn={topOpp.playerId === currentTurnId}
+              score={gameState.scores[topOpp.teamIndex]}
+              teamLabel={topOpp.teamIndex === 0 ? 'A' : 'B'}
+              teamColor={TEAM_COLORS[topOpp.teamIndex]}
+              compact
+            />
+          )}
         </View>
 
-        {/* Main area */}
-        <View style={styles.main}>
-          <StatusBarRang state={gameState} playerNames={playerNames} />
-
-          {/* Top opponent */}
-          {topOpp && (
-            <View style={styles.topOpponent}>
-              <PlayerBadge
-                name={playerNames[topOpp.playerId] ?? topOpp.playerId}
-                cardCount={topOpp.hand.length}
-                isCurrentTurn={topOpp.playerId === currentTurnId}
-                teamLabel={topOpp.teamIndex === 0 ? 'A' : 'B'}
-                teamColor={TEAM_COLORS[topOpp.teamIndex]}
-                compact
-              />
-            </View>
-          )}
-
-          {/* Side opponents + table */}
-          <View style={styles.tableRow}>
+        <View style={styles.tableRow}>
+          <View style={[styles.sideSeat, { width: sideSeatWidth }]}>
             {leftOpp && (
               <PlayerBadge
                 name={playerNames[leftOpp.playerId] ?? leftOpp.playerId}
                 cardCount={leftOpp.hand.length}
                 isCurrentTurn={leftOpp.playerId === currentTurnId}
+                score={gameState.scores[leftOpp.teamIndex]}
                 teamLabel={leftOpp.teamIndex === 0 ? 'A' : 'B'}
                 teamColor={TEAM_COLORS[leftOpp.teamIndex]}
                 compact
               />
             )}
+          </View>
 
-            {/* Trick area / central pile */}
+          <View style={styles.centerTable}>
+            <View style={styles.hud}>
+              <View style={styles.scoreStrip}>
+                {([0, 1] as const).map(team => (
+                  <View key={team} style={[styles.hudTeam, { borderColor: TEAM_COLORS[team] }]}>
+                    <Text style={[styles.hudTeamName, { color: TEAM_COLORS[team] }]}>
+                      TEAM {team === 0 ? 'A' : 'B'}
+                    </Text>
+                    <Text style={styles.hudTeamScore}>
+                      {gameState.scores[team]} / {RANG_TARGET_SCORE} pts
+                    </Text>
+                    <Text style={styles.hudTeamTricks}>
+                      {gameState.teamTricks[team]} tricks
+                    </Text>
+                  </View>
+                ))}
+              </View>
+              <View style={styles.infoGrid}>
+                <HudStat label="PHASE" value={phaseLabel} />
+                <HudStat label="BID TEAM" value={bidTeam === null ? '—' : `Team ${bidTeam === 0 ? 'A' : 'B'}`} />
+                <HudStat label="TARGET" value={gameState.bidAmount ? String(gameState.bidAmount) : '—'} />
+                <HudStat label="PROGRESS / DEFENDERS" value={progressVersusDefenders} />
+                <HudStat label="TRICKS LEFT" value={String(tricksLeft)} />
+                <HudStat label="RANG" value={rangLabel} />
+                <HudStat label="CENTRAL PILE" value={String(gameState.centralPile.length)} />
+              </View>
+            </View>
+
             <View style={styles.trickArea}>
               {gameState.currentTrick?.cards.map(({ playerId, card }) => (
                 <View key={card.id} style={styles.trickCardWrapper}>
@@ -331,71 +328,81 @@ export default function GameRangScreen() {
                   </Text>
                 </View>
               ))}
-              {gameState.centralPile.length > 0 && (
-                <View style={styles.centralPileBadge}>
-                  <Text style={styles.centralPileText}>Pile: {gameState.centralPile.length}</Text>
-                </View>
+              {gameState.currentTrick?.cards.length === 0 && (
+                <Text style={styles.tableHint}>The active trick appears here</Text>
               )}
-              {!gameState.rangRevealed && gameState.phase === 'playing' && isBidder && (
+              {!gameState.rangRevealed && gameState.phase === 'playing' && (isBidder || isMyTurn()) && (
                 <TouchableOpacity style={styles.revealBtn} onPress={handleRevealRang}>
                   <Text style={styles.revealBtnText}>Reveal Rang</Text>
                 </TouchableOpacity>
               )}
             </View>
 
+            {isMyTurn() && gameState.phase === 'playing' && (
+              <View style={styles.yourTurn}>
+                <Text style={styles.yourTurnText}>♦ Your Turn</Text>
+              </View>
+            )}
+            {isMyTurn() && isRangSelectPhase && (
+              <Text style={styles.instructionText}>Select a card to place face-down as your hidden Rang card</Text>
+            )}
+            {!isMyTurn() && (
+              <Text style={styles.waitText}>
+                {playerNames[currentTurnId] ?? currentTurnId}'s turn…
+              </Text>
+            )}
+
+            {isBiddingPhase && isMyTurn() && (
+              <View style={styles.biddingPanel}>
+                <Text style={styles.biddingTitle}>Your turn to bid</Text>
+                <View style={styles.bidGrid}>
+                  <TouchableOpacity style={styles.passBtn} onPress={() => handleBid(null)}>
+                    <Text style={styles.passBtnText}>Pass</Text>
+                  </TouchableOpacity>
+                  {[8,9,10,11,12,13].map(n => (
+                    <TouchableOpacity key={n} style={styles.bidBtn} onPress={() => handleBid(n)}>
+                      <Text style={styles.bidBtnText}>{n}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
+            {isBiddingPhase && !isMyTurn() && (
+              <View style={styles.waitPanel}>
+                <Text style={styles.waitPanelText}>
+                  Waiting for {playerNames[currentTurnId] ?? currentTurnId} to bid…
+                </Text>
+              </View>
+            )}
+          </View>
+
+          <View style={[styles.sideSeat, { width: sideSeatWidth }]}>
             {rightOpp && (
               <PlayerBadge
                 name={playerNames[rightOpp.playerId] ?? rightOpp.playerId}
                 cardCount={rightOpp.hand.length}
                 isCurrentTurn={rightOpp.playerId === currentTurnId}
+                score={gameState.scores[rightOpp.teamIndex]}
                 teamLabel={rightOpp.teamIndex === 0 ? 'A' : 'B'}
                 teamColor={TEAM_COLORS[rightOpp.teamIndex]}
                 compact
               />
             )}
           </View>
+        </View>
 
-          {/* Turn/phase indicator */}
-          {isMyTurn() && gameState.phase === 'playing' && (
-            <View style={styles.yourTurn}>
-              <Text style={styles.yourTurnText}>♦ Your Turn</Text>
-            </View>
+        <View style={styles.bottomSeat}>
+          {myPlayer && (
+            <PlayerBadge
+              name={playerNames[myPlayer.playerId] ?? myPlayer.playerId}
+              cardCount={myHand.length}
+              isCurrentTurn={myPlayer.playerId === currentTurnId}
+              score={gameState.scores[myPlayer.teamIndex]}
+              teamLabel={myPlayer.teamIndex === 0 ? 'A' : 'B'}
+              teamColor={TEAM_COLORS[myPlayer.teamIndex]}
+              compact
+            />
           )}
-          {isMyTurn() && isRangSelectPhase && (
-            <Text style={styles.instructionText}>Select a card to place face-down as your hidden Rang card</Text>
-          )}
-          {!isMyTurn() && (
-            <Text style={styles.waitText}>
-              {playerNames[currentTurnId] ?? currentTurnId}'s turn…
-            </Text>
-          )}
-
-          {/* Bidding panel */}
-          {isBiddingPhase && isMyTurn() && (
-            <View style={styles.biddingPanel}>
-              <Text style={styles.biddingTitle}>Bidding Phase</Text>
-              <Text style={styles.biddingSub}>Your turn to bid.</Text>
-              <View style={styles.bidGrid}>
-                <TouchableOpacity style={styles.passBtn} onPress={() => handleBid(null)}>
-                  <Text style={styles.passBtnText}>Pass</Text>
-                </TouchableOpacity>
-                {[8,9,10,11,12,13].map(n => (
-                  <TouchableOpacity key={n} style={styles.bidBtn} onPress={() => handleBid(n)}>
-                    <Text style={styles.bidBtnText}>{n}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
-          {isBiddingPhase && !isMyTurn() && (
-            <View style={styles.waitPanel}>
-              <Text style={styles.waitPanelText}>
-                Waiting for {playerNames[currentTurnId] ?? currentTurnId} to bid…
-              </Text>
-            </View>
-          )}
-
-          {/* Player hand */}
           <View style={styles.handArea}>
             <Text style={styles.handLabel}>YOUR HAND ({myHand.length} CARDS)</Text>
             <PlayerHand
@@ -405,7 +412,6 @@ export default function GameRangScreen() {
               disabled={!isMyTurn()}
             />
           </View>
-
           <View style={styles.emojiRow}>
             <EmojiPanel />
           </View>
@@ -445,23 +451,35 @@ export default function GameRangScreen() {
         </View>
       </Modal>
 
-      {/* Round over modal */}
-      {gameState.phase === 'round_over' && (
+      {(isRoundOver || isMatchOver) && (
         <Modal visible transparent animationType="fade">
           <View style={styles.suitOverlay}>
             <View style={styles.suitSheet}>
-              <Text style={styles.suitTitle}>Round Over</Text>
-              <Text style={styles.suitSub}>{gameState.lastAction}</Text>
+              <Text style={styles.suitTitle}>{isMatchOver ? 'Match Over' : 'Round Over'}</Text>
+              <Text style={styles.winnerText}>
+                {winnerTeam === null
+                  ? 'Round complete'
+                  : `Team ${winnerTeam === 0 ? 'A' : 'B'} wins the ${isMatchOver ? 'match' : 'round'}`}
+              </Text>
+              {bidTeam !== null && (
+                <Text style={styles.suitSub}>
+                  {bidMet ? 'Bid target met' : 'Bid target failed'}: Team {bidTeam === 0 ? 'A' : 'B'} took {gameState.teamTricks[bidTeam]} of {gameState.bidAmount} tricks.
+                </Text>
+              )}
               <View style={styles.teamScoreRow}>
                 <TeamScoreBox team={0} score={gameState.scores[0]} tricks={gameState.teamTricks[0]} color={TEAM_COLORS[0]} />
                 <TeamScoreBox team={1} score={gameState.scores[1]} tricks={gameState.teamTricks[1]} color={TEAM_COLORS[1]} />
               </View>
               <Button
-                label="Next Round"
+                label={isMatchOver ? 'Back to Menu' : 'Next Round'}
                 variant="gold"
                 onPress={() => {
-                  const newState = startNextRoundRang(gameState, 0);
-                  push(newState);
+                  if (isMatchOver) {
+                    nav.navigate('MainMenu');
+                  } else {
+                    const newState = startNextRoundRang(gameState, 0);
+                    push(newState);
+                  }
                 }}
                 fullWidth
                 style={{ marginTop: 12 }}
@@ -474,11 +492,11 @@ export default function GameRangScreen() {
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
+function HudStat({ label, value }: { label: string; value: string }) {
   return (
-    <View style={styles.infoRow}>
+    <View style={styles.infoChip}>
       <Text style={styles.infoLabel}>{label}</Text>
-      <Text style={styles.infoValue}>{value}</Text>
+      <Text style={styles.infoValue} numberOfLines={1}>{value}</Text>
     </View>
   );
 }
@@ -499,49 +517,44 @@ const styles = StyleSheet.create({
   safe:        { flex: 1, backgroundColor: COLORS.felt },
   loading:     { flex: 1, backgroundColor: COLORS.felt, justifyContent: 'center', alignItems: 'center', gap: 12 },
   loadingText: { color: COLORS.white, fontSize: 14 },
-  root:        { flex: 1, flexDirection: 'row' },
-  sidebar: { width: 120, backgroundColor: COLORS.navy, padding: 8, gap: 10, borderRightWidth: 1, borderRightColor: COLORS.whiteAlpha30 },
-  teamBox: { gap: 6 },
-  teamBadge: { borderRadius: 8, padding: 6 },
-  teamLabel: { fontSize: 9, fontWeight: '800', letterSpacing: 1 },
-  teamMembers: { color: COLORS.whiteAlpha60, fontSize: 9, marginTop: 1 },
-  infoGrid: { gap: 4 },
-  infoRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  infoLabel: { color: COLORS.whiteAlpha30, fontSize: 9 },
-  infoValue: { color: COLORS.white, fontSize: 9, fontWeight: '700' },
-  playerScoreRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: COLORS.whiteAlpha30 },
-  meHighlight: { backgroundColor: 'rgba(255,215,0,0.05)', borderRadius: 4, paddingHorizontal: 2 },
-  currentTurnHighlight: { backgroundColor: 'rgba(0,188,212,0.08)', borderRadius: 4, paddingHorizontal: 2 },
-  pName: { color: COLORS.white, fontSize: 10, fontWeight: '600', maxWidth: 70 },
-  pCards: { color: COLORS.whiteAlpha30, fontSize: 8 },
-  pScore: { color: COLORS.orange, fontSize: 10, fontWeight: '700' },
-  main: { flex: 1, padding: 10, gap: 8 },
-  topOpponent: { alignItems: 'center' },
-  tableRow: { flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 },
-  trickArea: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 6, justifyContent: 'center', alignItems: 'center', minHeight: 80 },
+  root: { flex: 1, paddingHorizontal: 4, paddingVertical: 6, gap: 6 },
+  topSeat: { alignItems: 'center', justifyContent: 'center' },
+  tableRow: { flex: 1, flexDirection: 'row', alignItems: 'stretch', gap: 4 },
+  sideSeat: { justifyContent: 'center', alignItems: 'center' },
+  centerTable: { flex: 1, minWidth: 0, justifyContent: 'center', gap: 6 },
+  hud: { backgroundColor: COLORS.navyLight, borderRadius: 12, padding: 7, gap: 6 },
+  scoreStrip: { flexDirection: 'row', gap: 6 },
+  hudTeam: { flex: 1, minWidth: 0, alignItems: 'center', borderWidth: 1, borderRadius: 8, paddingVertical: 4, paddingHorizontal: 2 },
+  hudTeamName: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  hudTeamScore: { color: COLORS.white, fontSize: 12, fontWeight: '800' },
+  hudTeamTricks: { color: COLORS.whiteAlpha60, fontSize: 9 },
+  infoGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 4 },
+  infoChip: { flexGrow: 1, flexBasis: '30%', minWidth: 58, backgroundColor: COLORS.navyCard, borderRadius: 6, paddingHorizontal: 5, paddingVertical: 3, alignItems: 'center' },
+  infoLabel: { color: COLORS.whiteAlpha30, fontSize: 7, fontWeight: '700', textAlign: 'center' },
+  infoValue: { color: COLORS.white, fontSize: 9, fontWeight: '700', textAlign: 'center' },
+  trickArea: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', gap: 5, justifyContent: 'center', alignItems: 'center', minHeight: 80, padding: 4, borderRadius: 12, backgroundColor: 'rgba(15,61,38,0.7)' },
   trickCardWrapper: { alignItems: 'center', gap: 2 },
   trickCardName: { color: COLORS.whiteAlpha60, fontSize: 8 },
-  centralPileBadge: { backgroundColor: COLORS.navyCard, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
-  centralPileText: { color: COLORS.gold, fontSize: 11, fontWeight: '700' },
+  tableHint: { color: COLORS.whiteAlpha30, fontSize: 10, textAlign: 'center' },
   revealBtn: { backgroundColor: COLORS.orange, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 6 },
   revealBtnText: { color: COLORS.white, fontSize: 11, fontWeight: '700' },
   yourTurn: { alignSelf: 'center', backgroundColor: 'rgba(255,215,0,0.2)', borderWidth: 1, borderColor: COLORS.gold, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 5 },
   yourTurnText: { color: COLORS.gold, fontSize: 12, fontWeight: '700' },
   instructionText: { color: COLORS.teal, fontSize: 11, textAlign: 'center', fontStyle: 'italic' },
   waitText: { color: COLORS.whiteAlpha60, fontSize: 11, textAlign: 'center' },
-  biddingPanel: { backgroundColor: COLORS.navyCard, borderRadius: 12, padding: 14, gap: 8 },
-  biddingTitle: { color: COLORS.white, fontSize: 15, fontWeight: '800' },
-  biddingSub: { color: COLORS.whiteAlpha60, fontSize: 12 },
-  bidGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  passBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, backgroundColor: COLORS.navyLight, borderWidth: 1, borderColor: COLORS.whiteAlpha30 },
-  passBtnText: { color: COLORS.white, fontSize: 13, fontWeight: '700' },
-  bidBtn: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, backgroundColor: COLORS.error },
-  bidBtnText: { color: COLORS.white, fontSize: 13, fontWeight: '700' },
-  waitPanel: { backgroundColor: COLORS.navyCard, borderRadius: 10, padding: 12, alignItems: 'center' },
-  waitPanelText: { color: COLORS.whiteAlpha60, fontSize: 12 },
-  handArea: { gap: 4 },
+  biddingPanel: { backgroundColor: COLORS.navyCard, borderRadius: 12, padding: 8, gap: 6 },
+  biddingTitle: { color: COLORS.white, fontSize: 12, fontWeight: '800', textAlign: 'center' },
+  bidGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 5 },
+  passBtn: { paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, backgroundColor: COLORS.navyLight, borderWidth: 1, borderColor: COLORS.whiteAlpha30 },
+  passBtnText: { color: COLORS.white, fontSize: 11, fontWeight: '700' },
+  bidBtn: { minWidth: 32, alignItems: 'center', paddingHorizontal: 8, paddingVertical: 7, borderRadius: 8, backgroundColor: COLORS.error },
+  bidBtnText: { color: COLORS.white, fontSize: 11, fontWeight: '700' },
+  waitPanel: { backgroundColor: COLORS.navyCard, borderRadius: 10, padding: 8, alignItems: 'center' },
+  waitPanelText: { color: COLORS.whiteAlpha60, fontSize: 10, textAlign: 'center' },
+  bottomSeat: { alignItems: 'center', gap: 3 },
+  handArea: { width: '100%', gap: 2 },
   handLabel: { color: COLORS.whiteAlpha60, fontSize: 9, fontWeight: '700', letterSpacing: 1.5, textAlign: 'center' },
-  emojiRow: { alignItems: 'flex-end' },
+  emojiRow: { alignItems: 'center' },
   // Suit modal
   suitOverlay: { flex: 1, backgroundColor: COLORS.overlayDark, justifyContent: 'center', alignItems: 'center', padding: 24 },
   suitSheet: { backgroundColor: COLORS.navyLight, borderRadius: 18, padding: 24, width: '100%', maxWidth: 360, gap: 14 },
@@ -552,6 +565,7 @@ const styles = StyleSheet.create({
   suitBtnDisabled: { opacity: 0.3 },
   suitBtnSymbol: { fontSize: 28, color: COLORS.white },
   suitBtnName: { color: COLORS.whiteAlpha60, fontSize: 11, textTransform: 'capitalize' },
+  winnerText: { color: COLORS.gold, fontSize: 15, fontWeight: '800', textAlign: 'center' },
   teamScoreRow: { flexDirection: 'row', gap: 12 },
   teamScoreBox: { flex: 1, borderRadius: 10, borderWidth: 1.5, padding: 14, alignItems: 'center', gap: 4 },
   teamScoreLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 1 },

@@ -74,17 +74,24 @@ export default function RulesRangScreen() {
         </Section>
 
         <Section title="Winning the Round">
-          <P>• The <B>bidding team wins</B> if it collects at least as many tricks as it bid.</P>
-          <P>• If it falls short, the <B>defending team wins</B>.</P>
-          <P>• Winning team scores points equal to the bid amount.</P>
-          <P>• Defenders score points equal to their tricks collected.</P>
+          <P>• The <B>bidding team wins</B> by taking at least as many tricks as it bid.</P>
+          <P>• If the bidding team falls short of its target, the <B>defending team wins</B>.</P>
+          <P>• A successful bid scores the bidding team points equal to the bid; otherwise, the defending team scores points equal to its tricks collected.</P>
+          <P>• The first team to reach <B>30 points</B> wins the match.</P>
+        </Section>
+
+        <Section title="Important Reminders">
+          <P>• The bidding team wins by taking at least their bid tricks; otherwise, the defending team wins.</P>
+          <P>• Total tricks in every round: <B>13</B>.</P>
+          <P>• The winner of each trick leads the next trick.</P>
+          <P>• No teammate communication is allowed.</P>
         </Section>
 
         <Section title="Beginner Tips">
           <TipRow icon="💡" tip="Bid 8 only with at least two high cards in one suit among your first five." />
           <TipRow icon="🛡️" tip="Defenders should lead suits the bidder is likely short in — this forces an early Rang reveal." />
           <TipRow icon="🃏" tip="Count trumps after reveal: there are 13 cards in each suit." />
-          <TipRow icon="🤝" tip="Remember: your partner knows nothing about the Rang suit until revealed. Coordinate without speaking." />
+          <TipRow icon="🤝" tip="Remember: your partner knows nothing about the Rang suit until it is revealed." />
           <TipRow icon="⚡" tip="As bidder, revealing Rang early lets you use trump power immediately but telegraphs your suit." />
         </Section>
 

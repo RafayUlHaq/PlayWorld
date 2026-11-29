@@ -110,6 +110,7 @@ export const RANG_INITIAL_DEAL    = 5;
 export const RANG_MIN_BID         = 8;
 export const RANG_MAX_BID         = 13;
 export const RANG_TRICKS_PER_HAND = 13;
+export const RANG_TARGET_SCORE    = 30;
 
 export const DRAWER_LINKS = [
   { label: '502 Rules',      url: 'https://502-game.vercel.app/rules',          icon: 'book-open' },

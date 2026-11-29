@@ -59,9 +59,9 @@ export default function PlayerBadge({
         )}
       </View>
 
-      {!compact && (
-        <Text style={styles.cardCountText}>{cardCount} cards</Text>
-      )}
+      <Text style={[styles.cardCountText, compact && styles.compactCardCount]}>
+        {compact ? cardCount : `${cardCount} cards`}
+      </Text>
     </View>
   );
 }
@@ -73,8 +73,9 @@ const styles = StyleSheet.create({
     padding: 8,
     borderWidth: 1,
     borderColor: 'transparent',
-    minWidth: 90,
+    minWidth: 0,
     maxWidth: 160,
+    flexShrink: 1,
   },
   activeTurn: {
     borderColor: COLORS.gold,
@@ -89,7 +90,6 @@ const styles = StyleSheet.create({
   },
   compact: {
     padding: 5,
-    minWidth: 70,
   },
   header: {
     flexDirection: 'row',
@@ -101,6 +101,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   turnDot: {
@@ -140,6 +141,7 @@ const styles = StyleSheet.create({
     color: COLORS.orange,
     fontSize: 11,
     fontWeight: '700',
+    flexShrink: 0,
   },
   cardDots: {
     flexDirection: 'row',
@@ -168,5 +170,8 @@ const styles = StyleSheet.create({
     color: COLORS.whiteAlpha30,
     fontSize: 9,
     marginTop: 2,
+  },
+  compactCardCount: {
+    fontSize: 8,
   },
 });

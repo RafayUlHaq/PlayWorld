@@ -11,6 +11,7 @@ import {
   RANG_MIN_BID,
   RANG_MAX_BID,
   RANG_TRICKS_PER_HAND,
+  RANG_TARGET_SCORE,
 } from '../constants';
 
 // ─── State clone (preserves _remainingDeck) ──────────────────────────────────
@@ -46,8 +47,10 @@ function teamOf(state: RangGameState, playerId: string): 0 | 1 {
 }
 
 /** Highest bidder from current bids array. null if no bids yet. */
-function highestBidder(bids: RangBid[]): RangBid | null {
-  const actual = bids.filter(b => b.amount !== null) as { playerId: string; amount: number }[];
+function highestBidder(bids: RangBid[]): (RangBid & { amount: number }) | null {
+  const actual = bids.filter(
+    (bid): bid is RangBid & { amount: number } => bid.amount !== null,
+  );
   if (actual.length === 0) return null;
   return actual.reduce((a, b) => (b.amount > a.amount ? b : a));
 }
@@ -334,6 +337,7 @@ export function playCardRang(
     const winnerId = resolveTrick(s, trick);
     trick.winnerId = winnerId;
     trick.collected = false;
+    s.lastTrickWinnerId = winnerId;
 
     s.lastAction = `Trick won by ${winnerId}`;
 
@@ -346,7 +350,6 @@ export function playCardRang(
       // Before reveal — trick goes directly to winning team
       const winTeam = teamOf(s, winnerId);
       s.teamTricks[winTeam] += 1;
-      s.lastTrickWinnerId = winnerId;
     }
 
     // Start next trick
@@ -361,7 +364,7 @@ export function playCardRang(
 
     // Check if all 13 tricks played
     const totalTricksPlayed = s.teamTricks[0] + s.teamTricks[1] + s.centralPile.length;
-    if (totalTricksPlayed >= RANG_TRICKS_PER_HAND || allHandsEmpty(s)) {
+    if (totalTricksPlayed === RANG_TRICKS_PER_HAND) {
       return { valid: true, state: finalizeRound(s) };
     }
   } else {
@@ -405,14 +408,14 @@ export function playRangBotTurn(state: RangGameState, playerId: string): RangMov
       : [];
     const legalCards = followingSuit.length > 0 ? followingSuit : player.hand;
     const card = [...legalCards].sort((a, b) => rankValue(a.rank) - rankValue(b.rank))[0];
-    return card ? playCardRang(state, playerId, card) : null;
+    if (card) return playCardRang(state, playerId, card);
+    if (playerId === state.bidderId && state.hiddenRangCard) {
+      return revealRang(state, playerId);
+    }
+    return null;
   }
 
   return null;
-}
-
-function allHandsEmpty(state: RangGameState): boolean {
-  return state.players.every(p => p.hand.length === 0);
 }
 
 // ─── Trick resolution ─────────────────────────────────────────────────────────
@@ -495,10 +498,18 @@ function finalizeRound(state: RangGameState): RangGameState {
   const s: RangGameState = cloneState(state);
 
   // Any remaining tricks in central pile go to whichever team won the last trick
-  if (s.centralPile.length > 0 && s.lastTrickWinnerId) {
+  if (s.centralPile.length > 0) {
+    if (!s.lastTrickWinnerId) {
+      throw new Error('Cannot award the central pile without a last trick winner');
+    }
     const winTeam = teamOf(s, s.lastTrickWinnerId);
     s.teamTricks[winTeam] += s.centralPile.length;
     s.centralPile = [];
+  }
+
+  const totalTricks = s.teamTricks[0] + s.teamTricks[1];
+  if (totalTricks !== RANG_TRICKS_PER_HAND) {
+    throw new Error(`Expected ${RANG_TRICKS_PER_HAND} tricks at round end, got ${totalTricks}`);
   }
 
   const bidTeam = teamOf(s, s.bidderId!);
@@ -515,7 +526,19 @@ function finalizeRound(state: RangGameState): RangGameState {
     s.lastAction = `Defending team wins round! Bidding team only got ${s.teamTricks[bidTeam]}/${s.bidAmount} tricks.`;
   }
 
-  s.phase = 'round_over';
+  const matchWinnerTeam = s.scores[bidTeam] >= RANG_TARGET_SCORE
+    ? bidTeam
+    : s.scores[defTeam] >= RANG_TARGET_SCORE
+      ? defTeam
+      : null;
+
+  if (matchWinnerTeam !== null) {
+    s.matchWinnerTeam = matchWinnerTeam;
+    s.phase = 'match_over';
+    s.lastAction = `Team ${matchWinnerTeam === 0 ? 'A' : 'B'} wins the match!`;
+  } else {
+    s.phase = 'round_over';
+  }
   return s;
 }
 
